@@ -14,6 +14,7 @@ from src.analysis import (
     BURNOUT_ORDER,
     filter_data,
     friendly,
+    chip_label,
     selection_comparison,
     selection_overlap,
 )
@@ -96,7 +97,7 @@ def render_comparison(data):
                     "Primary AI use case",
                     options["use"],
                     default=defaults["use"],
-                    format_func=friendly,
+                    format_func=chip_label,
                     key=f"selection_{group}_use",
                 )
                 hours = st.slider(
@@ -162,14 +163,12 @@ def render_comparison(data):
     st.caption(
         "Differences are Group B minus Group A. Positive means B is numerically higher, not necessarily better. A smaller GPA gain is not a GPA decline."
     )
+    # Rounded copy for display only: whole-number counts stay whole and the Unit column stays short.
     st.dataframe(
-        result,
+        result.round(3),
         hide_index=True,
         width="stretch",
-        column_config={
-            name: st.column_config.NumberColumn(format="%.3f")
-            for name in ["Group A", "Group B", "B minus A"]
-        },
+        column_config={"Unit": st.column_config.TextColumn(width="small")},
     )
     st.caption(
         "Empty-group outcomes are unavailable, not zero. Burnout differences are percentage points. Baseline GPA and study hours help show how the groups differ before interpreting outcomes."

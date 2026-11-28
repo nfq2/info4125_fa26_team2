@@ -160,3 +160,43 @@ def correlation_plot(df):
         )
     )
     return style(fig)
+
+
+def position_plot(peers, column, value):
+    """Peer distribution with a marker at the visitor's own value."""
+    fig = px.histogram(peers, x=column, nbins=40, labels=LABELS, color_discrete_sequence=["#94A3B8"])
+    fig.add_vline(x=value, line_width=3, line_color=BLUE,
+                  annotation_text="You", annotation_position="top", annotation_font_color=BLUE)
+    fig.update_yaxes(title="Peers")
+    style(fig)
+    # Extra top margin keeps the "You" label clear of the chart toolbar.
+    fig.update_layout(height=340, margin=dict(t=60))
+    return fig
+
+
+def self_burnout_plot(table, chosen=None):
+    """Burnout shares for one dependency score; the visitor's chosen category is outlined."""
+    fig = px.bar(table, x="Burnout category", y="Percent", color="Burnout category", color_discrete_map=COLORS,
+                 hover_data={"Count": True, "Group size": True, "Percent": ":.1f", "Burnout category": False})
+    for trace in fig.data:
+        trace.marker.line = dict(color=BLUE if trace.name == chosen else "rgba(0,0,0,0)", width=3)
+    fig.update_yaxes(range=[0, 100], ticksuffix="%")
+    style(fig)
+    fig.update_layout(height=320, showlegend=False)
+    return fig
+
+
+def use_case_plot(table, chosen):
+    """Peer skill retention by use case; the visitor's own use case is highlighted."""
+    table = table.assign(Group=table.Primary_Use_Case.map(friendly))
+    colors = [BLUE if use == chosen else "#CBD5E1" for use in table.Primary_Use_Case]
+    fig = px.bar(table, y="Group", x="retention", orientation="h", text="retention",
+                 hover_data={"n": True, "gpa_change": ":+.3f", "retention": ":.1f", "Group": False},
+                 labels={"retention": "Mean skill retention", "Group": "Main AI use case",
+                         "n": "Peers", "gpa_change": "Mean GPA change"})
+    fig.update_traces(marker_color=colors, texttemplate="%{text:.1f}", textposition="outside", cliponaxis=False)
+    fig.update_yaxes(autorange="reversed", type="category", title=None)
+    fig.update_xaxes(range=[0, 100])
+    style(fig)
+    fig.update_layout(height=60 * len(table) + 80, margin=dict(r=60))
+    return fig

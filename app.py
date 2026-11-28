@@ -21,6 +21,7 @@ from src.analysis import (
     prepare_data,
     filter_data,
     friendly,
+    chip_label,
     correlation_table,
     group_summary,
     burnout_summary,
@@ -34,16 +35,34 @@ from src.charts import (
     correlation_plot,
 )
 from src.comparison import render_comparison
+from src.personal import render_personal
 
 st.set_page_config(
     page_title="AI & Student Learning | INFO4125", page_icon="📊", layout="wide"
 )
 st.markdown(
     """<style>
-    .block-container {padding-top:2rem; max-width:1500px;}
+    .block-container {padding-top:4rem; max-width:1500px;}
     [data-testid="stMetric"] {background:white; border:1px solid #e2e8f0;
-        border-radius:12px; padding:18px;}
+        border-radius:12px; padding:18px; height:100%;}
     [data-testid="stMetricValue"] {font-variant-numeric:tabular-nums;}
+    /* Wrap metric labels, values, and deltas on narrow screens instead of cutting them off with "...". */
+    [data-testid="stMetric"] [data-testid="stMarkdownContainer"],
+    [data-testid="stMetric"] [data-testid="stMarkdownContainer"] p,
+    [data-testid="stMetricDelta"] div {white-space:normal; overflow:visible; text-overflow:clip;}
+    [data-testid="stMetricDelta"] {height:auto;}
+    /* Values shrink on smaller screens and never break in the middle of a number. */
+    [data-testid="stMetricValue"] {font-size:clamp(1.5rem, 2.3vw, 2.25rem);}
+    [data-testid="stMetricValue"] [data-testid="stMarkdownContainer"],
+    [data-testid="stMetricValue"] p {word-break:normal; overflow-wrap:normal;}
+    /* Room for long AI use case names in the sidebar filters on laptop-size screens. */
+    @media (min-width: 1100px) {[data-testid="stSidebar"][aria-expanded="true"] {min-width:340px;}}
+    /* On smaller screens, long chip names wrap inside the chip instead of ending in "...". */
+    /* Show every selected chip instead of hiding some behind a scroll area. */
+    div:has(> [data-testid="stMultiSelectTagsContainer"]) {max-height:none !important; height:auto !important;}
+    [data-testid="stMultiSelectTagsContainer"] {height:auto !important; overflow:visible !important;}
+    [data-testid="stMultiSelectTagsContainer"] span {height:auto; white-space:normal; overflow:visible;
+        text-overflow:clip; overflow-wrap:anywhere;}
     h1 {letter-spacing:-.035em;}
 </style>""",
     unsafe_allow_html=True,
@@ -85,10 +104,19 @@ except ValueError as exc:
 
 view = st.radio(
     "View",
-    ["Explore a selection", "Compare selections"],
+    ["Explore a selection", "Compare selections", "Compare yourself"],
     horizontal=True,
     key="view_mode",
 )
+if view == "Compare yourself":
+    render_personal(data)
+    with st.sidebar:
+        st.header("Compare yourself")
+        st.write(
+            "Your answers are compared with the full dataset. The exploration filters do not apply here."
+        )
+        st.caption("Nothing you enter is stored, and the dataset is never changed.")
+    st.stop()
 if view == "Compare selections":
     render_comparison(data)
     with st.sidebar:
@@ -111,17 +139,18 @@ with st.sidebar:
     # Saved selections survive when Streamlit removes widgets from a hidden view.
     previous = st.session_state.get("exploration_selection", {})
     selected_majors = st.multiselect(
-        "Major", majors, default=previous.get("major", majors), key="major_filter"
+        "Major", majors, default=previous.get("major", majors), key="major_filter", wrap=True
     )
     selected_years = st.multiselect(
-        "Year of study", years, default=previous.get("year", years), key="year_filter"
+        "Year of study", years, default=previous.get("year", years), key="year_filter", wrap=True
     )
     selected_uses = st.multiselect(
         "Primary AI use case",
         uses,
         default=previous.get("use", uses),
-        format_func=friendly,
+        format_func=chip_label,
         key="use_filter",
+        wrap=True,
     )
     hours = st.slider(
         "Weekly AI hours",
@@ -241,8 +270,9 @@ with compare:
         st.caption(FACTOR_NOTES[group])
     st.plotly_chart(comparison_plot(filtered, group, metric), width="stretch")
     summary = group_summary(filtered, group, metric)
+    # Show readable group names, matching the chart; the download keeps the original labels.
     st.dataframe(
-        summary.rename(
+        summary.assign(**{group: summary[group].astype(str).map(friendly)}).rename(
             columns={
                 group: friendly(group),
                 "n": "Records",
@@ -282,8 +312,14 @@ with wellbeing:
     st.caption(
         "Percentages are calculated within each group, so different group sizes do not distort comparisons. Hover to see the denominator and count."
     )
+    burnout_table = burnout_summary(filtered, burnout_group)
+    # Readable group names and one-decimal percentages, matching the chart above.
+    burnout_table[burnout_group] = burnout_table[burnout_group].astype(str).map(friendly)
     st.dataframe(
-        burnout_summary(filtered, burnout_group), hide_index=True, width="stretch"
+        burnout_table.rename(columns={burnout_group: friendly(burnout_group)}),
+        hide_index=True,
+        width="stretch",
+        column_config={"Percent": st.column_config.NumberColumn(format="%.1f%%")},
     )
     st.info(
         "Burnout and anxiety measurements are not documented sufficiently to interpret these labels as validated health measures. This dashboard does not diagnose or predict individual burnout."
@@ -302,7 +338,8 @@ with methods:
         "The source describes 50,000 records and 16 variables. It does not document recruitment, geography, collection dates, or how skill retention and burnout were assessed. Real-versus-synthetic provenance remains unverified. Age, country, and standardized-test scores are absent."
     )
     st.subheader("Validation before analysis")
-    st.dataframe(report, hide_index=True, width="stretch")
+    # A static table wraps long check names and details instead of cutting them off.
+    st.table(report.assign(Check=report["Check"].str.replace("_", " ")).set_index("Check"))
     st.caption(
         "Validation describes the complete source file. No rows are deleted or imputed. Valid extreme values are retained. Non-AI study hours use a physical plausibility bound of 168 hours/week; other score bounds follow the source description."
     )

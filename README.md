@@ -1,6 +1,6 @@
 # AI & Student Learning Dashboard
 
-A Streamlit dashboard for exploring how students' AI usage relates to GPA changes, skill retention, and wellbeing. Filter the dataset, compare student groups, and view interactive charts to explore patterns in student learning.
+A Streamlit dashboard for exploring how students' AI usage relates to GPA changes, skill retention, and wellbeing. Filter the dataset, compare student groups, and view interactive charts to explore patterns in student learning. In **Compare yourself**, students enter their own AI use, GPA, dependency, and burnout to see where they fall among peers; nothing they enter is saved or added to the dataset.
 
 ## Deployed Dashboard
 

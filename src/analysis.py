@@ -118,6 +118,11 @@ def friendly(value):
     return LABELS.get(value, str(value).replace("_", " "))
 
 
+def chip_label(value):
+    """Readable label for filter chips; long names may break after "/" on narrow screens."""
+    return friendly(value).replace("/", "/\u200b")
+
+
 def load_data(path=DATA_PATH):
     """Read the source CSV; validation happens before analysis."""
     return pd.read_csv(path)
@@ -224,7 +229,7 @@ def selection_comparison(group_a, group_b):
         ("Records", "count", None),
         ("Mean GPA change", "GPA points", "GPA_Change"),
         ("Mean skill retention", "score / 100", "Skill_Retention_Score"),
-        ("High burnout share", "% (difference in percentage points)", None),
+        ("High burnout share", "% (diff. in points)", None),
         ("Mean baseline GPA", "GPA points", "Pre_Semester_GPA"),
         ("Mean weekly AI hours", "hours / week", "Weekly_GenAI_Hours"),
         ("Mean non-AI study hours", "hours / week", "Traditional_Study_Hours"),
@@ -334,3 +339,94 @@ def hours_summary(df, outcome):
         grouped.Weekly_GenAI_Hours, bins=bins, labels=labels, right=False
     )
     return group_summary(grouped, "Hours band", outcome)
+
+
+# --- Compare yourself -------------------------------------------------------
+# A visitor's answers are compared with the dataset; they are never added to it.
+PROFILE_MATCHES = {"Major": "Major_Category", "Year of study": "Year_of_Study", "AI use case": "Primary_Use_Case"}
+SELF_BURNOUT_OPTIONS = ["Low", "Medium", "High"]
+
+
+def validate_profile(profile):
+    """Reject answers outside the dataset's documented ranges and categories."""
+    problems = []
+    for column in ["Weekly_GenAI_Hours", "Pre_Semester_GPA", "Post_Semester_GPA", "Perceived_AI_Dependency"]:
+        low, high = RANGES[column]
+        value = profile.get(column)
+        if value is None or not np.isfinite(value) or not low <= value <= high:
+            problems.append(f"{friendly(column)} must be between {low} and {high}.")
+    for column in PROFILE_MATCHES.values():
+        if profile.get(column) not in CATEGORIES[column]:
+            problems.append(f"Choose a valid {friendly(column).lower()}.")
+    if profile.get("Self_Burnout") not in [None, *SELF_BURNOUT_OPTIONS]:
+        problems.append("Burnout must be Low, Medium, High, or left blank.")
+    if problems:
+        raise ValueError(" ".join(problems))
+    return profile
+
+
+def hours_band_bounds(hours):
+    """Five-hour display band that contains `hours`; exactly 40 belongs to 35–40."""
+    if not 0 <= hours <= 40:
+        raise ValueError("Weekly AI hours must be between 0 and 40.")
+    low = min(int(hours // 5) * 5, 35)
+    return low, low + 5
+
+
+def percentile_rank(values, value):
+    """Percent of values below `value`, counting ties as half. Empty input gives NaN."""
+    values = pd.Series(values, dtype=float).dropna()
+    if values.empty:
+        return np.nan
+    return 100 * ((values < value).mean() + 0.5 * (values == value).mean())
+
+
+def peer_group(df, profile, match=()):
+    """Records in the visitor's AI-hours band, optionally matching major, year, or use case."""
+    low, high = hours_band_bounds(profile["Weekly_GenAI_Hours"])
+    upper = df.Weekly_GenAI_Hours.le(high) if high == 40 else df.Weekly_GenAI_Hours.lt(high)
+    mask = df.Weekly_GenAI_Hours.ge(low) & upper
+    for label in match:
+        column = PROFILE_MATCHES[label]
+        mask &= df[column].eq(profile[column])
+    return df.loc[mask]
+
+
+def personal_comparison(peers, profile):
+    """Visitor's answers beside the peer-group mean and the visitor's percentile among peers."""
+    you = {
+        "GPA_Change": profile["Post_Semester_GPA"] - profile["Pre_Semester_GPA"],
+        "Pre_Semester_GPA": profile["Pre_Semester_GPA"],
+        "Post_Semester_GPA": profile["Post_Semester_GPA"],
+        "Perceived_AI_Dependency": profile["Perceived_AI_Dependency"],
+    }
+    rows = []
+    for column, value in you.items():
+        empty = peers.empty
+        rows.append({
+            "Measure": friendly(column),
+            "You": value,
+            "Peer average": np.nan if empty else peers[column].mean(),
+            "Your percentile among peers": np.nan if empty else percentile_rank(peers[column], value),
+        })
+    return pd.DataFrame(rows)
+
+
+def burnout_for_dependency(df, dependency):
+    """Burnout shares among all records with the same self-rated dependency score."""
+    same = df.loc[df.Perceived_AI_Dependency.eq(dependency), "Burnout_Risk_Level"]
+    counts = same.value_counts().reindex(BURNOUT_ORDER, fill_value=0)
+    total = int(counts.sum())
+    percent = counts.div(total).mul(100) if total else counts.astype(float) * np.nan
+    return pd.DataFrame({"Burnout category": BURNOUT_ORDER, "Count": counts.values,
+                         "Group size": total, "Percent": percent.values})
+
+
+def use_case_outcomes(peers):
+    """Mean outcomes by main AI use case within a peer group, highest retention first."""
+    result = peers.groupby("Primary_Use_Case").agg(
+        n=("Student_ID", "count"),
+        gpa_change=("GPA_Change", "mean"),
+        retention=("Skill_Retention_Score", "mean"),
+    ).reset_index()
+    return result.sort_values("retention", ascending=False, ignore_index=True)
