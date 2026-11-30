@@ -381,6 +381,30 @@ def percentile_rank(values, value):
     return 100 * ((values < value).mean() + 0.5 * (values == value).mean())
 
 
+def percentile_phrase(pct, group, more="more", less="less"):
+    """Readable rank such as "more than 62% of students".
+
+    Rounding never produces "0%" or "100%" unless the visitor is truly below or above
+    everyone; e.g. 99.6 reads "more than 99% of students", not "more than 100%".
+    """
+    if pct >= 100:
+        return f"{more} than all {group}"
+    if pct <= 0:
+        return f"{less} than all {group}"
+    if pct >= 99.5:
+        return f"{more} than 99% of {group}"
+    if pct < 0.5:
+        return f"in the lowest 1% of {group}"
+    return f"{more} than {pct:.0f}% of {group}"
+
+
+def match_phrase(match):
+    """Caption suffix for matched traits, e.g. ", same major, AI use case" (keeps "AI" capitalized)."""
+    if not match:
+        return ""
+    return ", same " + ", ".join(m if m.startswith("AI") else m[0].lower() + m[1:] for m in match)
+
+
 def peer_group(df, profile, match=()):
     """Records in the visitor's AI-hours band, optionally matching major, year, or use case."""
     low, high = hours_band_bounds(profile["Weekly_GenAI_Hours"])

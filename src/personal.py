@@ -7,7 +7,7 @@ import streamlit as st
 
 from src.analysis import (
     CATEGORIES, PROFILE_MATCHES, SELF_BURNOUT_OPTIONS, friendly,
-    validate_profile, hours_band_bounds, percentile_rank, peer_group,
+    validate_profile, hours_band_bounds, percentile_rank, percentile_phrase, match_phrase, peer_group,
     personal_comparison, burnout_for_dependency, use_case_outcomes,
 )
 from src.charts import position_plot, self_burnout_plot, use_case_plot
@@ -82,8 +82,8 @@ def render_personal(data):
                      selection_mode="multi", default=[], key="me_match")
     peers = peer_group(data, profile, match)
     low, high = hours_band_bounds(profile["Weekly_GenAI_Hours"])
-    shared = f", same {', '.join(m.lower() for m in match)}" if match else ""
-    st.caption(f"Your peers: {len(peers):,} students who use AI {low}–{high} hours a week{shared}.")
+    who = "student who uses" if len(peers) == 1 else "students who use"
+    st.caption(f"Your peers: {len(peers):,} {who} AI {low}–{high} hours a week{match_phrase(match)}.")
 
     hours = profile["Weekly_GenAI_Hours"]
     change = profile["Post_Semester_GPA"] - profile["Pre_Semester_GPA"]
@@ -94,7 +94,8 @@ def render_personal(data):
         st.warning("Fewer than 30 peers match. Comparisons with such a small group can be unstable.")
     # A 2x2 grid keeps each card's value and comparison readable on laptop screens.
     metrics = st.columns(2)
-    metrics[0].metric("Your AI use", f"{hours:g} h / week", f"More than {hours_pct:.0f}% of students",
+    hours_rank = percentile_phrase(hours_pct, "students")
+    metrics[0].metric("Your AI use", f"{hours:g} h / week", hours_rank[0].upper() + hours_rank[1:],
                       delta_color="off", delta_arrow="off")
     if peers.empty:
         st.info("No students in the dataset match all of these choices. Remove a match above to widen your peer group.")
@@ -112,7 +113,8 @@ def render_personal(data):
     with left:
         st.markdown("**Where your GPA change falls among your peers**")
         st.plotly_chart(position_plot(peers, "GPA_Change", change), width="stretch")
-        st.caption(f"Your GPA change is higher than {percentile_rank(peers.GPA_Change, change):.0f}% of your peers.")
+        gpa_rank = percentile_phrase(percentile_rank(peers.GPA_Change, change), "your peers", "higher", "lower")
+        st.caption(f"Your GPA change is {gpa_rank}.")
         if profile["Pre_Semester_GPA"] >= 3.9:
             st.caption("Starting near 4.0 leaves little room for GPA to rise, so a small change is expected.")
     with right:
@@ -153,7 +155,7 @@ def _use_case_section(data, profile, match):
     st.markdown("**What students like you do differently**")
     low, high = hours_band_bounds(profile["Weekly_GenAI_Hours"])
     st.caption(f"Students who also use AI {low}–{high} hours a week"
-               + (f", same {', '.join(m.lower() for m in others)}" if others else "")
+               + match_phrase(others)
                + ", grouped by what they mainly use AI for. Your use case is highlighted.")
     if table.empty or table.n.sum() < 30:
         st.info("Too few students match to compare use cases. Remove a match above to widen the group.")

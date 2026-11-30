@@ -9,6 +9,7 @@ from streamlit.testing.v1 import AppTest
 
 from src.analysis import (
     DATA_PATH, load_data, prepare_data, validate_profile, hours_band_bounds, percentile_rank,
+    percentile_phrase, match_phrase,
     peer_group, personal_comparison, burnout_for_dependency, use_case_outcomes,
 )
 
@@ -130,3 +131,33 @@ def test_use_case_section_ignores_use_case_match():
     assert any("grouped by what they mainly use AI for" in c.value for c in app.caption)
     assert not any("Too few students" in i.value for i in app.info)
 
+
+
+@pytest.mark.parametrize("pct,text", [
+    (62.4, "more than 62% of students"), (99.6, "more than 99% of students"), (100, "more than all students"),
+    (0.3, "in the lowest 1% of students"), (0, "less than all students"),
+])
+def test_percentile_phrase_never_rounds_to_0_or_100(pct, text):
+    assert percentile_phrase(pct, "students") == text
+
+
+def test_match_phrase_keeps_ai_capitalized():
+    assert match_phrase([]) == ""
+    assert match_phrase(["Major", "Year of study", "AI use case"]) == ", same major, year of study, AI use case"
+
+
+def test_compare_yourself_text_at_extremes():
+    # Arts graduates who use AI 35–40 hours for ideation: exactly one record in the dataset.
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
+    app.radio(key="view_mode").set_value("Compare yourself").run()
+    app.selectbox(key="me_major").select("Arts")
+    app.selectbox(key="me_year").select("Graduate")
+    app.number_input(key="me_hours").set_value(40.0)
+    app.button[0].click().run()
+    app.pills(key="me_match").set_value(["Major", "Year of study", "AI use case"]).run()
+    assert not app.exception
+    assert app.metric[0].delta == "More than 99% of students"
+    captions = [c.value for c in app.caption]
+    assert any("1 student who uses AI 35–40 hours a week, same major, year of study, AI use case." in c
+               for c in captions)
+    assert not any("100%" in c or " 0%" in c for c in captions)
