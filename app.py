@@ -36,6 +36,7 @@ from src.charts import (
 )
 from src.comparison import render_comparison
 from src.personal import render_personal
+from src.professors import render_professors
 
 st.set_page_config(
     page_title="AI & Student Learning | INFO4125", page_icon="📊", layout="wide"
@@ -104,10 +105,17 @@ except ValueError as exc:
 
 view = st.radio(
     "View",
-    ["Explore a selection", "Compare selections", "Compare yourself"],
+    ["Explore a selection", "Compare selections", "Compare yourself", "For professors"],
     horizontal=True,
     key="view_mode",
 )
+if view == "For professors":
+    render_professors(data)
+    with st.sidebar:
+        st.header("For professors")
+        st.write("Choose a student group and AI task in the main view to explore classroom implications.")
+        st.caption("This view has its own selections; exploration filters do not apply.")
+    st.stop()
 if view == "Compare yourself":
     render_personal(data)
     with st.sidebar:

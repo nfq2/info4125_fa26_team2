@@ -8,6 +8,30 @@ from streamlit.testing.v1 import AppTest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_professor_selections_update_results_and_handle_empty_groups():
+    from src.analysis import load_data
+
+    data = load_data()
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
+    app.multiselect(key="major_filter").set_value(["STEM"]).run()
+    app.radio(key="view_mode").set_value("For professors").run()
+    assert not app.exception
+    assert app.metric[0].value == "50,000"
+    app.multiselect(key="prof_majors").set_value(["Arts"]).run()
+    app.multiselect(key="prof_years").set_value(["Senior"]).run()
+    app.selectbox(key="prof_task").select("Ideation").run()
+    expected = data.loc[
+        data.Major_Category.eq("Arts") & data.Year_of_Study.eq("Senior")
+    ]
+    assert not app.exception
+    assert app.metric[0].value == f"{expected.Primary_Use_Case.eq('Ideation').sum():,}"
+    app.selectbox(key="prof_outcome").select("GPA_Change").run()
+    assert not app.exception
+    app.multiselect(key="prof_majors").set_value([]).run()
+    assert not app.exception
+    assert any("No records match this classroom selection" in e.value for e in app.info)
+
+
 def test_additional_comparison_factors_render_and_use_filtered_records():
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
     app.multiselect(key="major_filter").set_value(["Arts"]).run()

@@ -4,6 +4,8 @@ A Streamlit dashboard for exploring how students' AI usage relates to GPA change
 
 ## Deployed Dashboard
 
+**For professors** provides independent major, year, and AI task selectors, matching outcome summaries, and hour-band comparisons. A dataset-based range highlights the highest mean skill retention among bands with at least 30 matching records, requiring at least two eligible bands and showing exact ties. This descriptive suggestion does not establish an ideal AI-hours limit or prove that a task improves learning.
+
 https://nfq2-info4125-fa26-team2-app-thrnlp.streamlit.app/
 
 ## Setup
